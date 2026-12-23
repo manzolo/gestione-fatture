@@ -102,7 +102,12 @@ function showDeleteConfirmation(costoId) {
     const button = document.querySelector(`[data-id="${costoId}"].delete-cost-btn`);
     const row = button.closest('tr');
     const descrizione = row ? row.cells[0].textContent : 'questo costo';
-    
+
+    if (row?.dataset.ricorrenzaId) {
+        showDeleteRecurringPeriodChoice(costoId, row, descrizione);
+        return;
+    }
+
     notifications.confirm(
         `Sei sicuro di voler eliminare il costo "${descrizione}"? Questa azione non può essere annullata.`,
         () => {
@@ -113,6 +118,35 @@ function showDeleteConfirmation(costoId) {
         },
         'Elimina',
         'Annulla'
+    );
+}
+
+// Un costo ricorrente si può togliere una volta sola o far finire da lì in poi
+function showDeleteRecurringPeriodChoice(costoId, row, descrizione) {
+    const { ricorrenzaId, periodo } = row.dataset;
+    const following = [...document.querySelectorAll(`tr[data-ricorrenza-id="${ricorrenzaId}"]`)]
+        .filter(r => r.dataset.periodo > periodo).length;
+    const alsoRemoved = following === 0 ? ''
+        : following === 1 ? ' Ne toglie anche 1 già in elenco dopo questo.'
+        : ` Ne toglie anche ${following} già in elenco dopo questo.`;
+
+    notifications.choose(
+        `Eliminare "${descrizione}"?`,
+        'È un costo che si ripete.',
+        [
+            {
+                text: 'Solo questo',
+                help: 'Gli altri restano e il costo continua a ripetersi.',
+                className: 'btn-outline-danger',
+                onClick: () => handleDeleteCost(costoId),
+            },
+            {
+                text: 'Questo e i successivi',
+                help: `Il costo finisce qui e non si ripete più. I precedenti restano.${alsoRemoved}`,
+                className: 'btn-danger',
+                onClick: () => handleDeleteCost(costoId, true),
+            },
+        ]
     );
 }
 
@@ -157,9 +191,9 @@ function handleDeleteRecurringButtonClick(e) {
 }
 
 // Funzione per gestire l'eliminazione di un costo
-async function handleDeleteCost(costoId) {
+async function handleDeleteCost(costoId, successivi = false) {
     try {
-        const response = await fetch(`/api/costs/${costoId}`, {
+        const response = await fetch(`/api/costs/${costoId}${successivi ? '?successivi=true' : ''}`, {
             method: 'DELETE',
         });
         
@@ -167,7 +201,7 @@ async function handleDeleteCost(costoId) {
             throw new Error(`HTTP error! Status: ${response.status}`);
         }
         
-        notifications.success('Costo eliminato con successo!');
+        notifications.success(successivi ? 'Il costo non si ripeterà più.' : 'Costo eliminato con successo!');
         setTimeout(() => window.location.reload(), 1500);
     } catch (error) {
         console.error("Errore durante l'eliminazione del costo:", error);

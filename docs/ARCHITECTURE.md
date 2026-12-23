@@ -30,7 +30,10 @@ quindi la data fattura è corretta anche se il container gira in UTC.
 - **Cliente**: `id, nome, cognome, codice_fiscale (unique), luogo_nascita?, data_nascita?, indirizzo, citta, cap, flag_opposizione`.
 - **Fattura**: `id, anno, progressivo, data_fattura, data_pagamento?, metodo_pagamento, cliente_id, importo_prestazione, bollo, descrizione, totale, numero_sedute (float), inviata_sts, protocollo_sts?, data_invio_sts?`.
 - **FatturaProgressivo**: `anno (PK), last_progressivo` — numerazione progressiva per anno.
-- **Costo** / **CostoRicorrente**: costi puntuali e ricorrenti (generazione automatica).
+- **Costo** / **CostoRicorrente**: costi puntuali e ricorrenti (generazione automatica a ogni lettura).
+- **CostoRicorrenteEscluso**: periodi di una ricorrenza saltati, da non rigenerare. Eliminando un costo
+  ricorrente si sceglie «Solo questo» (lo salta) o «Questo e i successivi» (`DELETE …?successivi=true`:
+  mette `data_fine` al mese prima e toglie i costi seguenti).
 
 ## Logica fiscale (`backend/app/utils.py`)
 

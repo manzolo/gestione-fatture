@@ -160,6 +160,53 @@ export class NotificationManager {
         bootstrapModal.show();
         return bootstrapModal;
     }
+
+    // Finestra con più scelte, ognuna con una riga che spiega cosa succede
+    choose(title, message, choices, cancelText = 'Annulla') {
+        const modal = document.createElement('div');
+        modal.className = 'modal fade';
+        modal.tabIndex = -1;
+        modal.innerHTML = `
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title"></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                    </div>
+                    <div class="modal-body"><p></p></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"></button>
+                    </div>
+                </div>
+            </div>
+        `;
+        modal.querySelector('.modal-title').textContent = title;
+        modal.querySelector('.modal-body p').textContent = message;
+        modal.querySelector('.modal-footer button').textContent = cancelText;
+
+        document.body.appendChild(modal);
+        const bootstrapModal = new bootstrap.Modal(modal);
+        const body = modal.querySelector('.modal-body');
+
+        choices.forEach(({ text, help, className, onClick }) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `btn ${className} w-100`;
+            button.textContent = text;
+            button.addEventListener('click', () => {
+                bootstrapModal.hide();
+                onClick();
+            });
+            const note = document.createElement('p');
+            note.className = 'small text-muted mt-1 mb-3';
+            note.textContent = help;
+            body.append(button, note);
+        });
+
+        modal.addEventListener('hidden.bs.modal', () => modal.remove());
+        bootstrapModal.show();
+        return bootstrapModal;
+    }
 }
 
 // Crea un'istanza globale del manager delle notifiche

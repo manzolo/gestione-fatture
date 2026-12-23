@@ -220,6 +220,34 @@ curl_check GET "$BASE_URL/costs" "" "Genera e lista occorrenze ricorrenti"
 curl_check GET "$BASE_URL/costs/stats?year=2026" "" "Statistiche costi con occorrenze ricorrenti"
 curl_check PUT "$BASE_URL/recurring-costs/$created_recurring_id" '{"descrizione":"Affitto studio aggiornato","totale":850.00,"frequenza":"mensile","giorno_scadenza":5,"data_inizio":"2026-01-01","data_fine":null,"pagato_default":false,"attivo":true}' "Aggiorna costo ricorrente"
 curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "Verifica aggiornamento costo ricorrente"
+
+# Un mese cancellato di una regola attiva non deve ricomparire (gli altri restano)
+period_count() { echo "[.[] | select(.ricorrenza_id == $created_recurring_id and .periodo_riferimento == \"$1\")] | length"; }
+curl_check GET "$BASE_URL/costs" "" "Lista costi prima di cancellare un mese ricorrente"
+expect_json "$(period_count 2026-02)" "1"
+deleted_period_id=$(echo "$LAST_BODY" | jq -r ".[] | select(.ricorrenza_id == $created_recurring_id and .periodo_riferimento == \"2026-02\") | .id")
+curl_check DELETE "$BASE_URL/costs/$deleted_period_id" "" "Elimina un mese di una regola attiva"
+curl_check PUT "$BASE_URL/recurring-costs/$created_recurring_id" '{"attivo":true}' "Salva di nuovo la regola"
+curl_check GET "$BASE_URL/costs" "" "Il mese cancellato non ricompare"
+expect_json "$(period_count 2026-02)" "0"
+expect_json "$(period_count 2026-01)" "1"
+expect_json "$(period_count 2026-03)" "1"
+
+# "Questo e i successivi": la regola finisce il mese prima, i precedenti restano
+period_id() { echo "$LAST_BODY" | jq -r ".[] | select(.ricorrenza_id == $created_recurring_id and .periodo_riferimento == \"$1\") | .id"; }
+curl_check DELETE "$BASE_URL/costs/$(period_id 2026-04)?successivi=true" "" "Termina la ricorrenza da aprile"
+curl_check GET "$BASE_URL/costs" "" "Restano solo i mesi prima di aprile"
+expect_json "[.[] | select(.ricorrenza_id == $created_recurring_id) | .periodo_riferimento] | sort | join(\",\")" "2026-01,2026-03"
+first_period_id=$(period_id 2026-01)
+curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "La regola ha la data di fine"
+expect_json '.data_fine' "2026-03-31"
+expect_json '.attivo' "true"
+curl_check DELETE "$BASE_URL/costs/$first_period_id?successivi=true" "" "Termina la ricorrenza dal primo mese"
+curl_check GET "$BASE_URL/costs" "" "Nessun costo della regola"
+expect_json "[.[] | select(.ricorrenza_id == $created_recurring_id)] | length" "0"
+curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "La regola è spenta"
+expect_json '.attivo' "false"
+
 curl_check DELETE "$BASE_URL/recurring-costs/$created_recurring_id" "" "Disattiva costo ricorrente"
 curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "Verifica costo ricorrente disattivato"
 

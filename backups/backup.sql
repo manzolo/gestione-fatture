@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict xwB4ayaEqiHaFcbe4PW1VjuWD7lbxIa6eDTBpnrBejibFv7UmrkMN4yJFYJHS1b
+\restrict 7ckqgRINidh6RtQGJRpIKj4NbpyvFYIgyOOYgffESYcMQHEnWSVP5sHQXP3G4jy
 
 -- Dumped from database version 13.23
 -- Dumped by pg_dump version 13.23
@@ -133,6 +133,18 @@ CREATE TABLE public.costo_ricorrente (
 
 
 ALTER TABLE public.costo_ricorrente OWNER TO "user";
+
+--
+-- Name: costo_ricorrente_escluso; Type: TABLE; Schema: public; Owner: user
+--
+
+CREATE TABLE public.costo_ricorrente_escluso (
+    ricorrenza_id integer NOT NULL,
+    periodo_riferimento character varying(7) NOT NULL
+);
+
+
+ALTER TABLE public.costo_ricorrente_escluso OWNER TO "user";
 
 --
 -- Name: costo_ricorrente_id_seq; Type: SEQUENCE; Schema: public; Owner: user
@@ -278,7 +290,7 @@ ALTER TABLE ONLY public.fattura_progressivo ALTER COLUMN anno SET DEFAULT nextva
 --
 
 COPY public.alembic_version (version_num) FROM stdin;
-f2a4c6e8b0d2
+a3b5d7f9c1e4
 \.
 
 
@@ -314,6 +326,14 @@ COPY public.costo (id, descrizione, anno_riferimento, data_pagamento, totale, pa
 --
 
 COPY public.costo_ricorrente (id, descrizione, totale, frequenza, giorno_scadenza, data_inizio, data_fine, pagato_default, attivo) FROM stdin;
+\.
+
+
+--
+-- Data for Name: costo_ricorrente_escluso; Type: TABLE DATA; Schema: public; Owner: user
+--
+
+COPY public.costo_ricorrente_escluso (ricorrenza_id, periodo_riferimento) FROM stdin;
 \.
 
 
@@ -427,6 +447,14 @@ ALTER TABLE ONLY public.costo
 
 
 --
+-- Name: costo_ricorrente_escluso costo_ricorrente_escluso_pkey; Type: CONSTRAINT; Schema: public; Owner: user
+--
+
+ALTER TABLE ONLY public.costo_ricorrente_escluso
+    ADD CONSTRAINT costo_ricorrente_escluso_pkey PRIMARY KEY (ricorrenza_id, periodo_riferimento);
+
+
+--
 -- Name: costo_ricorrente costo_ricorrente_pkey; Type: CONSTRAINT; Schema: public; Owner: user
 --
 
@@ -467,6 +495,14 @@ ALTER TABLE ONLY public.fattura
 
 
 --
+-- Name: costo_ricorrente_escluso fk_costo_ricorrente_escluso_ricorrenza_id; Type: FK CONSTRAINT; Schema: public; Owner: user
+--
+
+ALTER TABLE ONLY public.costo_ricorrente_escluso
+    ADD CONSTRAINT fk_costo_ricorrente_escluso_ricorrenza_id FOREIGN KEY (ricorrenza_id) REFERENCES public.costo_ricorrente(id);
+
+
+--
 -- Name: costo fk_costo_ricorrenza_id_costo_ricorrente; Type: FK CONSTRAINT; Schema: public; Owner: user
 --
 
@@ -478,5 +514,5 @@ ALTER TABLE ONLY public.costo
 -- PostgreSQL database dump complete
 --
 
-\unrestrict xwB4ayaEqiHaFcbe4PW1VjuWD7lbxIa6eDTBpnrBejibFv7UmrkMN4yJFYJHS1b
+\unrestrict 7ckqgRINidh6RtQGJRpIKj4NbpyvFYIgyOOYgffESYcMQHEnWSVP5sHQXP3G4jy
 

@@ -75,3 +75,10 @@ class CostoRicorrente(db.Model):
     data_fine = db.Column(db.Date, nullable=True)
     pagato_default = db.Column(db.Boolean, default=False)
     attivo = db.Column(db.Boolean, default=True)
+
+class CostoRicorrenteEscluso(db.Model):
+    """Periodo di una ricorrenza cancellato dall'utente: non va più rigenerato."""
+    __tablename__ = 'costo_ricorrente_escluso'
+
+    ricorrenza_id = db.Column(db.Integer, db.ForeignKey('costo_ricorrente.id'), primary_key=True)
+    periodo_riferimento = db.Column(db.String(7), primary_key=True)

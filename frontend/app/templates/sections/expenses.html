@@ -114,7 +114,9 @@
                             </thead>
                             <tbody>
                                 {% for costo in costi_anno %}
-                                <tr data-cost-id="{{ costo.id }}">
+                                <tr data-cost-id="{{ costo.id }}"{% if costo.ricorrenza_id %}
+                                    data-ricorrenza-id="{{ costo.ricorrenza_id }}"
+                                    data-periodo="{{ costo.periodo_riferimento }}"{% endif %}>
                                     <td>{{ costo.descrizione }}</td>
                                     <td>{{ costo.anno_riferimento }}</td>
                                     <td>{{ costo.data_pagamento | to_italian_date }}</td>

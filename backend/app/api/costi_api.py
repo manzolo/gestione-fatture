@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
-from app.models import db, Costo, CostoRicorrente
-from datetime import date, datetime
+from app.models import db, Costo, CostoRicorrente, CostoRicorrenteEscluso
+from datetime import date, datetime, timedelta
 from sqlalchemy import extract, func
 from sqlalchemy.exc import IntegrityError
 import calendar
@@ -108,6 +108,20 @@ def build_recurring_cost(data):
     )
 
 
+def end_recurring_cost_from(ricorrenza, periodo):
+    """Chiude la ricorrenza prima di `periodo` (YYYY-MM) e toglie i costi da lì in poi."""
+    data_fine = date(int(periodo[:4]), int(periodo[5:7]), 1) - timedelta(days=1)
+    if data_fine < ricorrenza.data_inizio:
+        # Primo periodo: prima non c'è più niente da generare.
+        ricorrenza.attivo = False
+    elif ricorrenza.data_fine is None or data_fine < ricorrenza.data_fine:
+        ricorrenza.data_fine = data_fine
+    return Costo.query.filter(
+        Costo.ricorrenza_id == ricorrenza.id,
+        Costo.periodo_riferimento >= periodo
+    ).delete(synchronize_session=False)
+
+
 def generate_recurring_costs(until_date=None, commit=True):
     until_date = until_date or today_local()
     created = 0
@@ -137,6 +151,13 @@ def generate_recurring_costs(until_date=None, commit=True):
             )
             .all()
         }
+        # Letti dopo i costi esistenti: se una cancellazione arriva fra le due query,
+        # il periodo risulta comunque o esistente o escluso.
+        existing_periods.update(
+            row[0] for row in db.session.query(CostoRicorrenteEscluso.periodo_riferimento)
+            .filter(CostoRicorrenteEscluso.ricorrenza_id == ricorrenza.id)
+            .all()
+        )
 
         for periodo, due_date, anno_riferimento in periods_to_generate:
             if periodo in existing_periods:
@@ -301,9 +322,24 @@ def update_costo(costo_id):
 
 @costi_bp.route('/costs/<int:costo_id>', methods=['DELETE'])
 def delete_costo(costo_id):
-    """Endpoint per l'eliminazione di un costo."""
+    """Endpoint per l'eliminazione di un costo.
+
+    Per un costo ricorrente si toglie solo quel periodo; con `?successivi=true` la
+    ricorrenza finisce prima di quel periodo e si tolgono anche i costi seguenti.
+    """
     costo = Costo.query.get_or_404(costo_id)
+    ricorrente = bool(costo.ricorrenza_id and costo.periodo_riferimento)
     try:
+        if ricorrente and bool_from_payload(request.args, 'successivi'):
+            eliminati = end_recurring_cost_from(costo.ricorrenza, costo.periodo_riferimento)
+            db.session.commit()
+            return jsonify({"message": "Costo ricorrente terminato con successo!", "eliminati": eliminati}), 200
+        if ricorrente:
+            # Senza questa traccia il periodo verrebbe rigenerato alla prossima lettura.
+            db.session.merge(CostoRicorrenteEscluso(
+                ricorrenza_id=costo.ricorrenza_id,
+                periodo_riferimento=costo.periodo_riferimento
+            ))
         db.session.delete(costo)
         db.session.commit()
         return jsonify({"message": "Costo eliminato con successo!"}), 200

@@ -73,9 +73,11 @@ def edit_costo_proxy(costo_id):
 def delete_costo_proxy(costo_id):
     """Proxy per l'eliminazione di un costo."""
     try:
-        response = requests.delete(f"{BACKEND_URL}/api/costs/{costo_id}")
+        successivi = request.args.get('successivi')
+        params = {'successivi': successivi} if successivi else {}
+        response = requests.delete(f"{BACKEND_URL}/api/costs/{costo_id}", params=params)
         response.raise_for_status()
-        flash("Costo eliminato con successo!", 'success')
+        flash(response.json().get('message', "Costo eliminato con successo!"), 'success')
         return jsonify(response.json()), response.status_code
     except requests.exceptions.RequestException as e:
         flash(f"Errore durante l'eliminazione del costo: {e}", 'danger')
