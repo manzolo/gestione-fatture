@@ -218,6 +218,8 @@ curl_check GET "$BASE_URL/recurring-costs" "" "Lista costi ricorrenti con affitt
 curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "Dettaglio costo ricorrente"
 curl_check GET "$BASE_URL/costs" "" "Genera e lista occorrenze ricorrenti"
 curl_check GET "$BASE_URL/costs/stats?year=2026" "" "Statistiche costi con occorrenze ricorrenti"
+expect_json '.per_categoria[0].categoria' "Affitto studi"
+expect_json '(.per_categoria | map(.totale) | add) == .totale_annuo' "true"
 curl_check PUT "$BASE_URL/recurring-costs/$created_recurring_id" '{"descrizione":"Affitto studio aggiornato","totale":850.00,"frequenza":"mensile","giorno_scadenza":5,"data_inizio":"2026-01-01","data_fine":null,"pagato_default":false,"attivo":true}' "Aggiorna costo ricorrente"
 curl_check GET "$BASE_URL/recurring-costs/$created_recurring_id" "" "Verifica aggiornamento costo ricorrente"
 

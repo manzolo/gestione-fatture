@@ -215,6 +215,7 @@ export async function fetchDashboardStats(year = null, showLoadingNotification =
         // Renderizza i grafici solo se la richiesta non è stata cancellata
         if (!controller.signal.aborted) {
             setTimeout(() => {
+                renderCostShare(costsData);
                 renderCharts(invoicesData, costsData, comparison);
             }, 100);
         }
@@ -251,6 +252,65 @@ export async function fetchDashboardStats(year = null, showLoadingNotification =
             currentRequest = null;
         }
     }
+}
+
+const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+
+function formatShare(percent) {
+    return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
+}
+
+function makeElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+}
+
+// Barre ordinate per gruppo di costi: la barra intera è il totale dei costi.
+// Toccando una riga si vedono le voci che la compongono.
+function renderCostShare(costsData) {
+    const container = document.getElementById('costShare');
+    if (!container) return;
+    container.replaceChildren();
+
+    const groups = costsData.per_categoria || [];
+    if (groups.length === 0) {
+        container.append(makeElement('p', 'text-muted mb-0', 'Nessun costo in questo periodo.'));
+        return;
+    }
+
+    const top = groups[0];
+    container.append(makeElement('p', 'cost-share-summary',
+        `Su 100 € di costi, ${Math.round(top.percentuale)} vanno in: ${top.categoria}. Tocca una riga per vedere cosa contiene.`));
+
+    groups.forEach(group => {
+        const row = makeElement('details', 'cost-share-row');
+        const summary = makeElement('summary', '');
+        summary.append(
+            makeElement('span', 'cost-share-name', group.categoria),
+            makeElement('span', 'cost-share-amount', euro.format(group.totale)),
+            makeElement('span', 'cost-share-percent', formatShare(group.percentuale)),
+        );
+        const track = makeElement('span', 'cost-share-track');
+        const fill = makeElement('span', 'cost-share-fill');
+        fill.style.width = `${group.percentuale}%`;
+        track.append(fill);
+        summary.append(track);
+
+        const items = makeElement('ul', 'cost-share-items');
+        group.voci.forEach(item => {
+            const line = makeElement('li', '');
+            const times = item.conteggio > 1 ? ` (${item.conteggio} volte)` : '';
+            line.append(
+                makeElement('span', '', item.descrizione + times),
+                makeElement('span', 'cost-share-amount', euro.format(item.totale)),
+            );
+            items.append(line);
+        });
+        row.append(summary, items);
+        container.append(row);
+    });
 }
 
 function renderCharts(invoicesData, costsData, comparison = null) {

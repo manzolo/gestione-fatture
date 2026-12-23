@@ -35,6 +35,12 @@ quindi la data fattura è corretta anche se il container gira in UTC.
   ricorrente si sceglie «Solo questo» (lo salta) o «Questo e i successivi» (`DELETE …?successivi=true`:
   mette `data_fine` al mese prima e toglie i costi seguenti).
 
+## Raggruppamento dei costi (`backend/app/cost_categories.py`)
+
+Il riquadro «Quanto pesa ogni costo» della dashboard usa `per_categoria` di `/api/costs/stats`. Il gruppo
+si ricava dalle parole della descrizione (prima regola che corrisponde, altrimenti «Altro»): per una
+spesa nuova si aggiunge una parola lì, non c'è niente nel database.
+
 ## Logica fiscale (`backend/app/utils.py`)
 
 ```

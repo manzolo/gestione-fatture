@@ -12,6 +12,7 @@ import zipfile
 import shutil
 from app.utils import calculate_invoice_totals, calculate_prezzo_base_da_totale, format_numero_sedute, build_descrizione_prestazione, normalize_tipo_seduta, PRESTAZIONE_BASE, CONTRIBUTO_PERCENTUALE, BOLLO_COSTO, BOLLO_SOGLIA
 from app.timezone import now_local
+from app.cost_categories import group_costs
 
 invoices_bp = Blueprint('invoices_bp', __name__)
 
@@ -439,6 +440,9 @@ def get_costs_stats():
             'totale_annuo': total_costs_amount,
             'per_mese': monthly_data,
             'per_descrizione': category_data,
+            'per_categoria': group_costs(
+                db.session.query(Costo.descrizione, Costo.totale).filter(year_filter).all()
+            ),
             'anno_selezionato': selected_year
         })
 
