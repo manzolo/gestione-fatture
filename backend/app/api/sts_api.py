@@ -21,6 +21,13 @@ def _sts_configured() -> bool:
     return bool(os.getenv("STS_USERNAME"))
 
 
+def _status_code(result: dict) -> int:
+    if result["success"]:
+        return 200
+    # 503: STS irraggiungibile, niente è partito. 504: nessuna risposta, esito ignoto.
+    return {"unreachable": 503, "no_answer": 504}.get(result.get("connection"), 422)
+
+
 def _fattura_sts_dict(fattura) -> dict:
     return {
         "id": fattura.id,
@@ -102,8 +109,10 @@ def sts_send_single(invoice_id):
     if is_debug:
         response["debug_mode"] = True
         response["soap_payload"] = result.get("soap_payload", "")
+    if result.get("message"):
+        response["message"] = result["message"]
 
-    return jsonify(response), 200 if result["success"] else 422
+    return jsonify(response), _status_code(result)
 
 
 @sts_bp.route("/sts/invoices/send-batch", methods=["POST"])
@@ -165,14 +174,22 @@ def sts_send_batch():
             entry["debug_mode"] = True
             entry["soap_payload"] = result.get("soap_payload", "")
 
+        if result.get("message"):
+            entry["message"] = result["message"]
+
         results.append(entry)
 
-    total = len(results)
+        if result.get("connection"):
+            # STS non risponde: inutile insistere con le fatture rimaste.
+            break
+
+    total = len(fatture)
     sent = sum(1 for r in results if r["success"])
     return jsonify({
         "total": total,
         "sent": sent,
-        "failed": total - sent,
+        "failed": len(results) - sent,
+        "not_attempted": total - len(results),
         "results": results,
     })
 
@@ -222,5 +239,7 @@ def sts_cancel_single(invoice_id):
     if is_debug:
         response["debug_mode"] = True
         response["soap_payload"] = result.get("soap_payload", "")
+    if result.get("message"):
+        response["message"] = result["message"]
 
-    return jsonify(response), 200 if result["success"] else 422
+    return jsonify(response), _status_code(result)

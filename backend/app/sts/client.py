@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import requests
 from requests.adapters import HTTPAdapter
 from requests.auth import HTTPBasicAuth
+from urllib3.exceptions import NewConnectionError
 from urllib3.util.ssl_ import create_urllib3_context
 
 from app.sts.mapper import build_inserimento_payload, build_cancellazione_payload
@@ -21,15 +22,45 @@ STS_ENDPOINTS = {
 SOAP_ACTION_INSERIMENTO = "inserimento.documentospesap730.sanita.finanze.it"
 SOAP_ACTION_CANCELLAZIONE = "cancellazione.documentospesap730.sanita.finanze.it"
 
-# Codici errore STS che non devono essere ritentati
-NO_RETRY_CODES = {"WS002", "WS004"}
-
-MAX_RETRIES = 3
-RETRY_BACKOFF = 2  # secondi base per backoff esponenziale
+# (connessione, risposta) in secondi. La somma deve restare sotto il timeout del worker
+# gunicorn (30 s), altrimenti il worker viene ucciso e l'utente vede un errore generico.
+# Nessun nuovo tentativo automatico: un invio di esito ignoto non va mai ripetuto da solo.
+REQUEST_TIMEOUT = (5, 20)
 
 # Cipher suite con SECLEVEL=1: necessario per i server governativi italiani
 # che usano cipher suite considerate "legacy" da OpenSSL >= 1.1.1
 _STS_CIPHERS = "DEFAULT@SECLEVEL=1"
+
+
+class STSUnreachable(RuntimeError):
+    """Connessione mai aperta: STS non ha ricevuto niente, si può riprovare."""
+
+
+class STSNoAnswer(RuntimeError):
+    """Connessione aperta ma nessuna risposta: STS potrebbe aver ricevuto la richiesta."""
+
+
+def _never_connected(exc: requests.exceptions.RequestException) -> bool:
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return True
+    # Connessione rifiutata o nome non risolto: requests li avvolge in MaxRetryError
+    reason = getattr(exc.args[0], "reason", None) if exc.args else None
+    return isinstance(reason, NewConnectionError)
+
+
+def _connection_failure(exc: RuntimeError, not_done: str, maybe_done: str) -> dict:
+    """Risultato per un invio senza risposta, con un messaggio per chi usa l'app."""
+    result = {"success": False, "protocollo": None, "errors": [str(exc)], "raw": ""}
+    if isinstance(exc, STSUnreachable):
+        result["connection"] = "unreachable"
+        result["message"] = f"La Tessera Sanitaria non è raggiungibile. {not_done} Riprova più tardi."
+    elif isinstance(exc, STSNoAnswer):
+        result["connection"] = "no_answer"
+        result["message"] = (
+            f"La Tessera Sanitaria non ha risposto in tempo. {maybe_done} "
+            "Prima di riprovare controlla sul portale sistemats.it."
+        )
+    return result
 
 
 class _STSSSLAdapter(HTTPAdapter):
@@ -188,39 +219,21 @@ class STSClient:
             "SOAPAction": soap_action,
         }
 
-        last_exc = None
-        for attempt in range(1, MAX_RETRIES + 1):
-            try:
-                resp = self._session.post(
-                    self.endpoint,
-                    data=payload.encode("utf-8"),
-                    headers=headers,
-                    timeout=30,
-                )
-                # Qualsiasi risposta HTTP (anche 5xx) = connessione riuscita, niente retry
-                return resp
-            except requests.exceptions.SSLError as exc:
-                # Errore SSL non transitorio: non ritentare
-                raise RuntimeError(f"STS SSL error: {exc}") from exc
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-                last_exc = exc
-                logger.warning(
-                    "STS request error (attempt %d/%d): %s", attempt, MAX_RETRIES, exc
-                )
-
-            if attempt < MAX_RETRIES:
-                time.sleep(min(RETRY_BACKOFF ** attempt, 3))
-
-        raise RuntimeError(
-            f"STS non raggiungibile dopo {MAX_RETRIES} tentativi: {last_exc}"
-        )
-
-    def _should_retry_errors(self, errors: list) -> bool:
-        for e in errors:
-            codice = e.get("codice", "")
-            if codice in NO_RETRY_CODES:
-                return False
-        return True
+        try:
+            # Qualsiasi risposta HTTP (anche 5xx) = connessione riuscita
+            return self._session.post(
+                self.endpoint,
+                data=payload.encode("utf-8"),
+                headers=headers,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.exceptions.SSLError as exc:
+            raise RuntimeError(f"STS SSL error: {exc}") from exc
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            logger.warning("STS request error: %s", exc)
+            if _never_connected(exc):
+                raise STSUnreachable(str(exc)) from exc
+            raise STSNoAnswer(str(exc)) from exc
 
     def send_inserimento(self, fattura, cliente) -> dict:
         """Invia una spesa sanitaria a STS."""
@@ -241,7 +254,11 @@ class STSClient:
         try:
             resp = self._post_soap(payload, SOAP_ACTION_INSERIMENTO)
         except RuntimeError as exc:
-            return {"success": False, "protocollo": None, "errors": [str(exc)], "raw": ""}
+            return _connection_failure(
+                exc,
+                "La fattura non è stata inviata.",
+                "La fattura potrebbe essere già arrivata.",
+            )
 
         result = _parse_response(resp.text)
 
@@ -281,7 +298,11 @@ class STSClient:
         try:
             resp = self._post_soap(payload, SOAP_ACTION_CANCELLAZIONE)
         except RuntimeError as exc:
-            return {"success": False, "protocollo": None, "errors": [str(exc)], "raw": ""}
+            return _connection_failure(
+                exc,
+                "L'invio non è stato annullato.",
+                "L'invio potrebbe essere già stato annullato.",
+            )
 
         result = _parse_response(resp.text)
 

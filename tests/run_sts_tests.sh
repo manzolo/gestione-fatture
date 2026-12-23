@@ -133,11 +133,11 @@ else
             info "HTTP $SEND_HTTP — risposta: $SEND_BODY"
             pass "Endpoint /send risponde correttamente (HTTP $SEND_HTTP)"
         fi
-    elif [ "$SEND_HTTP" = "503" ]; then
-        info "STS non configurato (HTTP 503) — OK in ambiente senza credenziali"
-        pass "Endpoint /send → 503 quando STS non configurato"
+    elif [ "$SEND_HTTP" = "503" ] || [ "$SEND_HTTP" = "504" ]; then
+        info "STS non configurato o non raggiungibile: $SEND_BODY"
+        pass "Endpoint /send → $SEND_HTTP gestito"
     else
-        fail "POST /api/sts/invoices/$INV_ID/send → HTTP $SEND_HTTP (atteso 200/422/503)"
+        fail "POST /api/sts/invoices/$INV_ID/send → HTTP $SEND_HTTP (atteso 200/422/503/504)"
         info "Body: $SEND_BODY"
     fi
 fi

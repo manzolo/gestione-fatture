@@ -62,6 +62,11 @@ Modulo `backend/app/sts/` (encryption, mapper, client) + blueprint `sts_api.py` 
 cifrato RSA PKCS#1 v1.5 col certificato SanitelCF (in test resta in chiaro). Config via env
 `STS_*`.
 
+Attese: 5 s per connettersi, 20 s per la risposta (insieme sotto i 30 s del worker gunicorn), nessun
+nuovo tentativo automatico. Se STS è irraggiungibile l'API risponde 503 (niente è partito), se non
+risponde 504 (esito ignoto: la fattura resta «non inviata» e va controllata sul portale); il campo
+`message` è il testo mostrato all'utente. L'invio a blocchi si ferma al primo caso del genere.
+
 ## Documentazione correlata
 
 - [TESTING.md](TESTING.md) — strategia e comandi di test.

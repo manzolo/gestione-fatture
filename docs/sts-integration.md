@@ -88,7 +88,7 @@ Migrazione: `backend/alembic/versions/a1b2c3d4e5f6_sts_fields.py`
 ```
 backend/app/sts/
 ├── __init__.py
-├── client.py       # STSClient: SOAP over HTTPS, retry, SSL adapter
+├── client.py       # STSClient: SOAP over HTTPS, attese ed esiti di rete, SSL adapter
 ├── encryption.py   # encrypt_cf(): placeholder → upgrade con SanitelCF.cer
 └── mapper.py       # build_inserimento_payload() / build_cancellazione_payload()
 

@@ -396,6 +396,9 @@ window.cancelSTS = function (invoiceId) {
                 notifications.success('Invio STS annullato con successo!');
                 saveActiveTab();
                 setTimeout(() => window.location.reload(), 2000);
+            } else if (data.message) {
+                // STS non risponde: il messaggio dice già cosa è successo e cosa fare
+                notifications.warning(data.message, 20000);
             } else {
                 const errori = (data.errors || [])
                     .map(e => (e.codice ? `[${e.codice}] ${e.descrizione}` : String(e)))
@@ -434,6 +437,9 @@ window.sendToSTS = function (invoiceId, alreadySent) {
                 notifications.success(`Fattura inviata a STS con successo!${protocollo}`);
                 saveActiveTab();
                 setTimeout(() => window.location.reload(), 2000);
+            } else if (data.message) {
+                // STS non risponde: il messaggio dice già cosa è successo e cosa fare
+                notifications.warning(data.message, 20000);
             } else {
                 const errori = (data.errors || [])
                     .map(e => (e.codice ? `[${e.codice}] ${e.descrizione}` : String(e)))
